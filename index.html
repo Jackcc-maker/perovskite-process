@@ -33,6 +33,7 @@
     <button class="tab" role="tab" aria-selected="false" data-view="stack">层叠结构</button>
     <button class="tab" role="tab" aria-selected="false" data-view="interconnect">互连划线</button>
     <button class="tab" role="tab" aria-selected="false" data-view="quality">质量与失效</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="comp">组分带隙</button>
   </nav>
 
   <div class="topbar-meta">
@@ -209,6 +210,35 @@
       </div>
       <div class="q-grid" id="qualityGrid"></div>
       <div class="q-strip" id="testStrip"></div>
+    </div>
+  </section>
+
+  <!-- ============ 视图五：组分调控与带隙 ============ -->
+  <section class="view" id="view-comp" role="tabpanel" aria-label="组分调控与带隙">
+    <div class="comp-main">
+      <div class="comp-bar">
+        <div>
+          <span class="eyebrow">材料组分工程 · 带隙调控</span>
+          <h2>钙钛矿组分调控与带隙</h2>
+        </div>
+        <p class="comp-intro">调整 A 位阳离子（FA / MA / Cs）与 X 位卤素（I / Br / Cl）的种类和比例，实时估算带隙，并查看它对相转变、成膜质量与器件性能的影响。</p>
+      </div>
+
+      <div class="comp-top">
+        <div class="comp-editor" id="compEditor"></div>
+        <div class="comp-readout" id="compReadout"></div>
+      </div>
+
+      <div class="comp-presets" id="compPresets"></div>
+
+      <div class="comp-regimes" id="compRegimes"></div>
+
+      <div class="comp-lower">
+        <div class="comp-impact" id="compImpact"></div>
+        <div class="comp-compare" id="compCompare"></div>
+      </div>
+
+      <p class="comp-foot">带隙由端元带隙做线性插值并叠加卤素弯曲（bowing）修正得到，属于半定量估算，用于教学与趋势判断。实际带隙还受相态、应变、晶粒尺寸、添加剂与工艺影响，精确数值需用紫外-可见吸收、PL 或 EQE 实测。</p>
     </div>
   </section>
 

@@ -2270,9 +2270,556 @@
   renderQuality();
 
   /* ---------------------------------------------------------
+     钙钛矿组分调控与带隙
+     ABX3：A 位阳离子 FA / MA / Cs，X 位卤素 I / Br / Cl，B 位固定为 Pb
+     --------------------------------------------------------- */
+  /* 端元带隙（eV，文献近似值）：Eg[A][X] */
+  var COMP_EG = {
+    FA: { I: 1.48, Br: 2.23, Cl: 2.88 },
+    MA: { I: 1.57, Br: 2.30, Cl: 3.02 },
+    Cs: { I: 1.73, Br: 2.36, Cl: 3.06 }
+  };
+
+  /* 卤素两两之间的弯曲（bowing）系数，用于非线性的带隙修正 */
+  var COMP_BOW = { "I|Br": 0.25, "I|Cl": 0.55, "Br|Cl": 0.30 };
+
+  /* 经验离子半径（Å），用于估算 Goldschmidt 容差因子 */
+  var COMP_R = { FA: 2.53, MA: 2.17, Cs: 1.88, Pb: 1.19, I: 2.20, Br: 1.96, Cl: 1.81 };
+
+  var COMP_A = [
+    { id: "FA", short: "FA", name: "甲脒 FA⁺", c: "#d2507a", note: "容差因子大、带隙最低；纯相 α 相室温亚稳" },
+    { id: "MA", short: "MA", name: "甲铵 MA⁺", c: "#e0a53f", note: "促进结晶、薄膜致密；热稳定性差" },
+    { id: "Cs", short: "Cs", name: "铯 Cs⁺", c: "#5b93d6", note: "收缩晶格、稳定 α 相；过量易析出 δ 相" }
+  ];
+  var COMP_X = [
+    { id: "I", short: "I", name: "碘 I⁻", c: "#6fbf73", note: "带隙最低、吸收边最宽" },
+    { id: "Br", short: "Br", name: "溴 Br⁻", c: "#e0934a", note: "抬高带隙；过量易卤素相分离" },
+    { id: "Cl", short: "Cl", name: "氯 Cl⁻", c: "#8fd0c4", note: "显著抬高带隙；易挥发，少量作结晶助剂" }
+  ];
+  var COMP_A_KEYS = ["FA", "MA", "Cs"];
+  var COMP_X_KEYS = ["I", "Br", "Cl"];
+
+  /* 吸收极限短路电流上限（mA/cm²）随带隙的经验数据，用于线性插值 */
+  var COMP_JSC = [
+    [1.40, 28.0], [1.48, 26.5], [1.55, 25.0], [1.60, 24.0], [1.65, 23.0],
+    [1.70, 22.0], [1.75, 20.5], [1.80, 19.0], [1.85, 17.5], [1.90, 16.0],
+    [2.00, 14.0], [2.10, 12.0], [2.20, 10.0], [2.30, 8.5], [2.40, 7.0],
+    [2.60, 5.0], [2.90, 3.0]
+  ];
+
+  /* 常用组分快捷预设：权重为相对比例，自动归一化 */
+  var COMP_PRESETS = [
+    { tag: "基准", w: { A: { FA: 100, MA: 0, Cs: 0 }, X: { I: 100, Br: 0, Cl: 0 } } },
+    { tag: "相稳定", w: { A: { FA: 90, MA: 0, Cs: 10 }, X: { I: 100, Br: 0, Cl: 0 } } },
+    { tag: "混合阳离子", w: { A: { FA: 50, MA: 50, Cs: 0 }, X: { I: 100, Br: 0, Cl: 0 } } },
+    { tag: "叠层顶电池", w: { A: { FA: 80, MA: 0, Cs: 20 }, X: { I: 65, Br: 35, Cl: 0 } } },
+    { tag: "宽带隙", w: { A: { FA: 70, MA: 0, Cs: 30 }, X: { I: 60, Br: 40, Cl: 0 } } }
+  ];
+
+  var COMP_REGIMES = [
+    { max: 1.55, id: "narrow", name: "窄带隙 · 单结首选", tone: "teal" },
+    { max: 1.70, id: "optimal", name: "中带隙 · 单结 / 叠层", tone: "blue" },
+    { max: 1.90, id: "wide", name: "宽带隙 · 叠层顶电池", tone: "magenta" },
+    { max: 99, id: "ultra", name: "超宽带隙", tone: "amber" }
+  ];
+
+  var COMP_REGIME_INFO = {
+    narrow: {
+      pros: [
+        "吸收边最宽，可吸收更多低能光子，短路电流潜力最高。",
+        "接近单结钙钛矿理论最优带隙区间，单结效率上限高。",
+        "适合作单结电池，也可作叠层底电池。"
+      ],
+      cons: [
+        "开路电压相对偏低，对非辐射复合更敏感。",
+        "带隙越窄，对体相与界面缺陷的容忍度越低。"
+      ],
+      use: "单结电池首选；作叠层底电池需与顶电池电流匹配。"
+    },
+    optimal: {
+      pros: [
+        "开路电压与短路电流平衡，兼顾效率与工艺容差。",
+        "与 NiOx / SAM 空穴侧、C60 电子侧的能级匹配较好。",
+        "相稳定性与成膜质量较容易同时兼顾。"
+      ],
+      cons: [
+        "对相纯度与卤素均匀性仍然敏感。",
+        "作叠层顶电池时带隙偏低，电流难以与硅底电池匹配。"
+      ],
+      use: "单结电池最优区间；叠层应用中偏窄。"
+    },
+    wide: {
+      pros: [
+        "开路电压明显提高，Voc 上限随带隙上升。",
+        "是钙钛矿 / 硅叠层顶电池的标准区间（1.65–1.80 eV）。",
+        "可制作半透明与彩色组件。"
+      ],
+      cons: [
+        "吸收边蓝移，短路电流下降，需与底电池电流匹配。",
+        "含 Br 较多，光照与热应力下易发生卤素相分离。",
+        "结晶动力学改变，成膜与相纯度控制难度上升。"
+      ],
+      use: "叠层顶电池；半透明与彩色组件。"
+    },
+    ultra: {
+      pros: [
+        "开路电压很高，串接后可获得较高组件电压。",
+        "适合室内弱光、叠层顶电池与半透明场景。"
+      ],
+      cons: [
+        "吸收不足，短路电流大幅下降，单结效率受限。",
+        "卤素相分离与相稳定性风险最高。",
+        "对膜厚与光学设计更敏感。"
+      ],
+      use: "叠层顶电池、室内光伏、半透明或彩色组件；不适合高效单结。"
+    }
+  };
+
+  var COMP_TONE_C = { teal: "#2fc0ae", blue: "#5b93d6", magenta: "#d2507a", amber: "#f2b230" };
+  var COMP_REGIME_RANGE = {
+    narrow: "≤ 1.55 eV",
+    optimal: "1.55 – 1.70 eV",
+    wide: "1.70 – 1.90 eV",
+    ultra: "> 1.90 eV"
+  };
+
+  /* 示例对比：仅改变 A 位阳离子 */
+  var COMP_CMP = [
+    { name: "FAPbI₃",
+      A: { FA: 1, MA: 0, Cs: 0 }, X: { I: 1, Br: 0, Cl: 0 },
+      phase: "光活性 α 黑相在室温处于亚稳态，容易自发转变成非光活性 δ 黄相，长期相纯度依赖添加剂与界面工程。",
+      film: "结晶速率较慢、晶粒较大，对干燥与湿度敏感，容易残留 δ 相并出现厚度不均。",
+      dev: "初始效率与短路电流高，但相转变带来稳定性风险，湿热与光照下衰减更快。" },
+    { name: "FA₀.₉Cs₀.₁PbI₃",
+      A: { FA: 0.9, MA: 0, Cs: 0.1 }, X: { I: 1, Br: 0, Cl: 0 },
+      phase: "Cs 收缩晶格、降低容差因子并引入微应变，抑制 δ 相生成，稳定 α 黑相。",
+      film: "Cs 加快结晶、细化晶粒并提高致密性，δ 相与针孔减少，成膜工艺窗口更宽。",
+      dev: "带隙略升使开路电压略高、短路电流略降；相稳定性提升通常明显改善湿热与光照下的长期稳定性，综合表现优于纯 FAPbI₃。" }
+  ];
+
+  var compW = { A: { FA: 90, MA: 0, Cs: 10 }, X: { I: 100, Br: 0, Cl: 0 } };
+
+  function compNorm(obj, keys) {
+    var sum = 0, out = {};
+    keys.forEach(function (k) { sum += Math.max(0, obj[k] || 0); });
+    if (sum <= 0) {
+      keys.forEach(function (k) { out[k] = 0; });
+      out[keys[0]] = 1;
+      return out;
+    }
+    keys.forEach(function (k) { out[k] = Math.max(0, obj[k] || 0) / sum; });
+    return out;
+  }
+
+  function compEg(fA, fX) {
+    var egA = {};
+    COMP_X_KEYS.forEach(function (h) {
+      var v = 0;
+      COMP_A_KEYS.forEach(function (a) { v += (fA[a] || 0) * COMP_EG[a][h]; });
+      egA[h] = v;
+    });
+    var eg = 0;
+    COMP_X_KEYS.forEach(function (h) { eg += (fX[h] || 0) * egA[h]; });
+    var bow = 0;
+    for (var i = 0; i < COMP_X_KEYS.length; i++) {
+      for (var j = i + 1; j < COMP_X_KEYS.length; j++) {
+        bow += COMP_BOW[COMP_X_KEYS[i] + "|" + COMP_X_KEYS[j]] *
+          (fX[COMP_X_KEYS[i]] || 0) * (fX[COMP_X_KEYS[j]] || 0);
+      }
+    }
+    return eg - bow;
+  }
+
+  function compTolerance(fA, fX) {
+    var rA = 0, rX = 0;
+    COMP_A_KEYS.forEach(function (a) { rA += (fA[a] || 0) * COMP_R[a]; });
+    COMP_X_KEYS.forEach(function (h) { rX += (fX[h] || 0) * COMP_R[h]; });
+    return (rA + rX) / (Math.SQRT2 * (COMP_R.Pb + rX));
+  }
+
+  function compJsc(eg) {
+    var t = COMP_JSC;
+    if (eg <= t[0][0]) return t[0][1];
+    for (var i = 0; i < t.length - 1; i++) {
+      if (eg >= t[i][0] && eg <= t[i + 1][0]) {
+        var f = (eg - t[i][0]) / (t[i + 1][0] - t[i][0]);
+        return t[i][1] + (t[i + 1][1] - t[i][1]) * f;
+      }
+    }
+    return t[t.length - 1][1];
+  }
+
+  function compRegime(eg) {
+    for (var i = 0; i < COMP_REGIMES.length; i++) if (eg <= COMP_REGIMES[i].max) return COMP_REGIMES[i];
+    return COMP_REGIMES[COMP_REGIMES.length - 1];
+  }
+
+  function compSub(s) {
+    var map = { "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉" };
+    return String(s).replace(/[0-9]/g, function (d) { return map[d]; });
+  }
+
+  function compNum(v) {
+    var s = (Math.round(v * 100) / 100).toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+    if (s === "1") return "";
+    if (s === "0") return null;
+    return s;
+  }
+
+  function compFormula(fA, fX) {
+    var s = "";
+    COMP_A.forEach(function (a) {
+      var n = compNum(fA[a.id] || 0);
+      if (n === null) return;
+      s += a.short + (n ? compSub(n) : "");
+    });
+    s += "Pb";
+    var xs = "";
+    var nx = 0;
+    COMP_X.forEach(function (x) {
+      var n = compNum(fX[x.id] || 0);
+      if (n === null) return;
+      nx++;
+      xs += x.short + (n ? compSub(n) : "");
+    });
+    if (!nx) xs = "I";
+    s += (nx > 1 ? "(" + xs + ")" : xs) + compSub("3");
+    return s;
+  }
+
+  function compAssess(fA, fX, eg) {
+    var cs = fA.Cs, fa = fA.FA, ma = fA.MA, br = fX.Br, cl = fX.Cl;
+    var rg = compRegime(eg);
+    var vocMax = eg - 0.45, jscMax = compJsc(eg), lam = 1240 / eg;
+
+    /* 相转变与相稳定性 */
+    var phase = { tone: "good", head: "相区稳定", items: [] };
+    if (fa > 0.5 && cs < 0.03) {
+      phase.tone = "warn"; phase.head = "α 黑相亚稳";
+      phase.items.push("接近纯 FAPbI₃：光活性 α 相在室温下亚稳，容易自发转变成非光活性 δ 黄相。");
+      phase.items.push("对湿度、温度与退火历史敏感，放置与老化过程中相纯度可能下降。");
+    } else if (cs >= 0.03 && cs < 0.2) {
+      phase.tone = "good"; phase.head = "Cs 稳定 α 黑相";
+      phase.items.push("少量 Cs（约 5–15%）收缩晶格、降低容差因子，抑制 δ 相生成，稳定 α 黑相。");
+      phase.items.push("FA 与 Cs 的尺寸差异带来微应变，反而有助于抑制相转变。");
+      phase.items.push("这是 FA 基高效电池最常用、也最稳妥的相稳定策略。");
+    } else if (cs >= 0.2 && cs < 0.35) {
+      phase.tone = "warn"; phase.head = "接近 δ 相边界";
+      phase.items.push("Cs 含量偏高：α 相更稳定，但容差因子下降，已接近 δ 黄相形成边界。");
+      phase.items.push("退火温度、升温速率与湿度的工艺窗口收窄，鲁棒性下降。");
+    } else if (cs >= 0.35) {
+      phase.tone = "bad"; phase.head = "Cs 富集 · 易析出 δ 相";
+      phase.items.push("Cs 过多时（尤其接近 CsPbI₃）黑相在室温不稳定，容易转成 δ 黄相。");
+      phase.items.push("可能出现 Cs 与 FA 的相分离，形成带隙不同的混合相。");
+    }
+    if (ma >= 0.3) {
+      if (phase.tone === "good") phase.tone = "warn";
+      phase.items.push("MA 含量较高：MA⁺ 热稳定性差，高温退火与长期老化中易挥发并引发降解。");
+    }
+    if (br >= 0.2) {
+      if (phase.tone === "good") phase.tone = "warn";
+      phase.items.push("含 Br 较高：光照与热应力下易发生卤素相分离（Hoke 效应），形成富碘低带隙相。");
+    }
+    if (cl >= 0.05) {
+      phase.items.push("Cl 掺入：Cl 在退火中易挥发，少量可改善结晶，残留 Cl 会改变相组成与带隙。");
+    }
+    if (!phase.items.length) phase.items.push("当前组分处于较宽泛的稳定相区。");
+
+    /* 成膜质量 */
+    var film = { tone: "good", head: "结晶细化 · 致密", items: [] };
+    if (cs < 0.03) {
+      film.tone = "warn"; film.head = "结晶慢 · 窗口窄";
+      film.items.push("形核与结晶速率较慢，晶粒尺寸大，但覆盖率与相纯度对干燥条件敏感。");
+      film.items.push("大面积狭缝涂布下容易残留 δ 相或出现厚度不均。");
+    } else if (cs < 0.2) {
+      film.tone = "good"; film.head = "致密性提升";
+      film.items.push("Cs 掺入加快结晶、细化晶粒并改善致密性，针孔与 δ 相明显减少。");
+      film.items.push("工艺窗口相对更宽，适合向大面积狭缝涂布放大。");
+    } else if (cs < 0.35) {
+      film.tone = "warn"; film.head = "结晶偏快 · 应力上升";
+      film.items.push("结晶进一步加快、晶粒更细；过快的结晶容易留下残余应力与晶界缺陷。");
+      film.items.push("覆盖率与均匀性可能下降，需要更精细的干燥与退火控制。");
+    } else {
+      film.tone = "bad"; film.head = "成膜困难 · 易析出 δ 相";
+      film.items.push("Cs 富集使结晶过快，薄膜容易出现针孔与 δ 相析出，成膜质量与均匀性变差。");
+    }
+    if (ma >= 0.3) film.items.push("MA 有助于形成致密、平整的薄膜，是常用的结晶促进剂，代价是热稳定性。");
+    if (br >= 0.2) film.items.push("Br 掺入改变溶解度与结晶动力学，容易造成成分偏析与形貌不均匀。");
+    if (cl > 0.005 && cl < 0.1) film.items.push("少量 Cl（如 MACl 添加剂）可显著改善结晶与取向，是常用的成膜助剂。");
+    film.items.push("大面积放大时，结晶速率越快，对风场与干燥均匀性的要求越高。");
+
+    /* 器件性能 */
+    var dev = { tone: "good", head: "性能平衡", items: [] };
+    dev.items.push("经验 Voc 上限 ≈ Eg − 0.45 V，当前约 " + vocMax.toFixed(2) + " V；吸收边约 " + Math.round(lam) + " nm。");
+    dev.items.push("吸收极限短路电流上限约 " + jscMax.toFixed(1) + " mA/cm²，随带隙升高而下降。");
+    if (rg.id === "narrow") {
+      dev.items.push("窄带隙带来高短路电流，是单结电池的理想区间，开路电压相对偏低。");
+    } else if (rg.id === "optimal") {
+      dev.items.push("Voc 与 Jsc 平衡，兼顾单结效率与工艺容差。");
+    } else if (rg.id === "wide") {
+      dev.tone = rg.tone; dev.head = "高 Voc · 叠层顶电池";
+      dev.items.push("开路电压显著提高，适合作为钙钛矿 / 硅叠层顶电池；短路电流下降，需与底电池电流匹配。");
+    } else {
+      dev.tone = rg.tone; dev.head = "超宽带隙 · 电流受限";
+      dev.items.push("Voc 很高但吸收不足、Jsc 大幅下降，主要用于叠层顶电池、室内光伏或半透明 / 彩色组件。");
+    }
+    if (cs >= 0.03 && cs < 0.2) dev.items.push("相稳定性提升会直接改善器件在湿热与光照下的长期稳定性。");
+    if (br >= 0.2) dev.items.push("卤素相分离会造成 Voc 与 FF 在老化过程中衰减。");
+    if (ma >= 0.3) dev.items.push("热稳定性下降会缩短器件在高温工况下的寿命。");
+
+    return { phase: phase, film: film, dev: dev, rg: rg, voc: vocMax, jsc: jscMax, lam: lam };
+  }
+
+  function compSetGroup(grp, id, v) {
+    var keys = grp === "A" ? COMP_A_KEYS : COMP_X_KEYS;
+    v = Math.round(Math.max(0, Math.min(100, v)));
+    var others = keys.filter(function (k) { return k !== id; });
+    var oldSum = 0;
+    others.forEach(function (k) { oldSum += compW[grp][k]; });
+    var rest = 100 - v, a = {}, i;
+    a[id] = v;
+    if (oldSum <= 0) {
+      others.forEach(function (k) { a[k] = Math.round(rest / others.length); });
+    } else {
+      others.forEach(function (k) { a[k] = Math.round(rest * compW[grp][k] / oldSum); });
+    }
+    var tot = 0;
+    keys.forEach(function (k) { tot += a[k]; });
+    var diff = 100 - tot;
+    if (diff !== 0) {
+      var tgt = others.slice().sort(function (x, y) { return a[y] - a[x]; })[0];
+      a[tgt] = Math.max(0, a[tgt] + diff);
+    }
+    keys.forEach(function (k) { compW[grp][k] = a[k]; });
+    compSync();
+  }
+
+  function compSliderRow(grp, sp) {
+    return '<label class="comp-row">' +
+      '<span class="comp-row-head">' +
+        '<span class="comp-dot" style="background:' + sp.c + '"></span>' +
+        '<b>' + sp.short + '</b>' +
+        '<em title="' + sp.name + '">' + sp.note + '</em>' +
+        '<span class="comp-pct" id="compPct' + grp + sp.id + '">0%</span>' +
+      "</span>" +
+      '<input class="comp-range" type="range" min="0" max="100" step="1" value="0" ' +
+        'data-grp="' + grp + '" data-id="' + sp.id + '" aria-label="' + sp.short + ' 相对比例">' +
+    "</label>";
+  }
+
+  function compBuild() {
+    var ed = $("#compEditor");
+    if (!ed) return;
+    ed.innerHTML =
+      '<div class="comp-sec">' +
+        '<div class="comp-sec-head"><span class="eyebrow">A 位阳离子</span>' +
+          '<span class="comp-sec-note">拖动滑块改变相对比例，自动归一化</span></div>' +
+        '<div class="comp-sliders">' + COMP_A.map(function (a) { return compSliderRow("A", a); }).join("") + "</div>" +
+        '<div class="comp-bar-track" id="compABar"></div>' +
+      "</div>" +
+      '<div class="comp-sec">' +
+        '<div class="comp-sec-head"><span class="eyebrow">X 位卤素</span>' +
+          '<span class="comp-sec-note">I / Br / Cl 的比例决定带隙高低</span></div>' +
+        '<div class="comp-sliders">' + COMP_X.map(function (x) { return compSliderRow("X", x); }).join("") + "</div>" +
+        '<div class="comp-bar-track" id="compXBar"></div>' +
+      "</div>" +
+      '<div class="comp-actions">' +
+        '<button class="comp-btn is-solid" type="button" data-comp-preset="0">载入 FAPbI₃</button>' +
+        '<button class="comp-btn is-solid" type="button" data-comp-preset="1">载入 FA₀.₉Cs₀.₁PbI₃</button>' +
+        '<button class="comp-btn" type="button" data-comp-pvk="1">查看 PVK 涂布工序</button>' +
+      "</div>";
+
+    ed.addEventListener("input", function (e) {
+      var r = e.target;
+      if (!r || !r.classList || !r.classList.contains("comp-range")) return;
+      compSetGroup(r.dataset.grp, r.dataset.id, +r.value);
+    });
+    ed.addEventListener("click", function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var p = t.closest("[data-comp-preset]");
+      if (p) { compLoadPreset(+p.dataset.compPreset); return; }
+      if (t.closest("[data-comp-pvk]")) {
+        setView("flow");
+        goStep(3);
+        var st = $(".stage");
+        if (st) st.scrollTop = 0;
+        if (window.scrollTo) window.scrollTo(0, 0);
+      }
+    });
+  }
+
+  function compLoadPreset(i) {
+    var p = COMP_PRESETS[i];
+    if (!p) return;
+    COMP_A_KEYS.forEach(function (k) { compW.A[k] = p.w.A[k] || 0; });
+    COMP_X_KEYS.forEach(function (k) { compW.X[k] = p.w.X[k] || 0; });
+    compSync();
+  }
+
+  function compRenderPresets() {
+    var el = $("#compPresets");
+    if (!el) return;
+    el.innerHTML =
+      '<span class="eyebrow">快捷预设 · 点击即可载入</span>' +
+      '<div class="comp-preset-list">' + COMP_PRESETS.map(function (p, i) {
+        var fA = compNorm(p.w.A, COMP_A_KEYS);
+        var fX = compNorm(p.w.X, COMP_X_KEYS);
+        var eg = compEg(fA, fX);
+        return '<button class="comp-preset" type="button" data-comp-preset="' + i + '">' +
+          '<span class="comp-preset-name">' + compFormula(fA, fX) + "</span>" +
+          '<span class="comp-preset-meta"><em>' + p.tag + "</em><b>" + eg.toFixed(2) + " eV</b></span>" +
+        "</button>";
+      }).join("") + "</div>";
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-comp-preset]") : null;
+      if (b) compLoadPreset(+b.dataset.compPreset);
+    });
+  }
+
+  function compRenderRegimes(activeId) {
+    var el = $("#compRegimes");
+    if (!el) return;
+    el.innerHTML =
+      '<div class="comp-regimes-head"><span class="eyebrow">不同带隙的优缺点</span>' +
+        '<span class="comp-impact-note">高亮卡片为当前组分所处区间</span></div>' +
+      '<div class="comp-regime-grid">' + COMP_REGIMES.map(function (rg) {
+        var info = COMP_REGIME_INFO[rg.id];
+        var on = rg.id === activeId;
+        return '<div class="comp-regime-card' + (on ? " is-on" : "") + '" style="border-top-color:' +
+            (COMP_TONE_C[rg.tone] || "#333c48") + '">' +
+          '<div class="comp-regime-card-top"><h4>' + rg.name + "</h4>" +
+            (on ? '<span class="comp-regime-on">当前</span>' : "") + "</div>" +
+          '<span class="comp-regime-range">' + COMP_REGIME_RANGE[rg.id] + "</span>" +
+          '<div class="comp-regime-sect pros"><b>优点</b><ul>' +
+            info.pros.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul></div>" +
+          '<div class="comp-regime-sect cons"><b>缺点</b><ul>' +
+            info.cons.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul></div>" +
+          '<p class="comp-regime-use">适用：' + info.use + "</p>" +
+        "</div>";
+      }).join("") + "</div>";
+  }
+
+  function compRenderCompare() {
+    var el = $("#compCompare");
+    if (!el) return;
+    el.innerHTML =
+      '<div class="comp-compare-head"><span class="eyebrow">示例对比 · 加入 Cs 前后</span>' +
+        '<span class="comp-impact-note">同一 Pb–I 骨架，只改变 A 位阳离子</span></div>' +
+      '<div class="comp-cmp">' + COMP_CMP.map(function (c, i) {
+        var eg = compEg(c.A, c.X);
+        return '<div class="comp-cmp-card">' +
+          "<h3>" + c.name + "</h3>" +
+          '<div class="comp-cmp-eg"><b>' + eg.toFixed(2) + '</b><span>eV · 吸收边 ' + Math.round(1240 / eg) + " nm</span></div>" +
+          '<div class="comp-cmp-row"><span>相转变</span><p>' + c.phase + "</p></div>" +
+          '<div class="comp-cmp-row"><span>成膜质量</span><p>' + c.film + "</p></div>" +
+          '<div class="comp-cmp-row"><span>器件性能</span><p>' + c.dev + "</p></div>" +
+          '<button class="comp-btn comp-cmp-btn" type="button" data-cmp="' + i + '">载入此组分</button>' +
+        "</div>";
+      }).join("") + "</div>";
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-cmp]") : null;
+      if (!b) return;
+      var c = COMP_CMP[+b.dataset.cmp];
+      COMP_A_KEYS.forEach(function (k) { compW.A[k] = Math.round((c.A[k] || 0) * 100); });
+      COMP_X_KEYS.forEach(function (k) { compW.X[k] = Math.round((c.X[k] || 0) * 100); });
+      compSync();
+    });
+  }
+
+  function compBar(id, list, frac, keys) {
+    var el = $(id);
+    if (!el) return;
+    el.innerHTML = keys.map(function (k) {
+      var f = frac[k] || 0;
+      if (f <= 0.003) return "";
+      var sp = null;
+      list.forEach(function (s) { if (s.id === k) sp = s; });
+      if (!sp) return "";
+      return '<span class="comp-seg" style="width:' + (f * 100).toFixed(2) + "%;background:" + sp.c + '">' +
+        (f >= 0.14 ? "<b>" + sp.short + "</b>" : "") + "</span>";
+    }).join("");
+  }
+
+  function compSync() {
+    var ed = $("#compEditor");
+    if (!ed) return;
+    var fA = compNorm(compW.A, COMP_A_KEYS);
+    var fX = compNorm(compW.X, COMP_X_KEYS);
+    var eg = compEg(fA, fX);
+
+    $$(".comp-range", ed).forEach(function (r) {
+      var v = compW[r.dataset.grp][r.dataset.id];
+      if (+r.value !== v) r.value = v;
+      var pct = $("#compPct" + r.dataset.grp + r.dataset.id);
+      if (pct) pct.textContent = v + "%";
+    });
+    compBar("#compABar", COMP_A, fA, COMP_A_KEYS);
+    compBar("#compXBar", COMP_X, fX, COMP_X_KEYS);
+
+    var as = compAssess(fA, fX, eg);
+    var rg = as.rg;
+    var tol = compTolerance(fA, fX);
+    var tolTone = tol >= 0.95 && tol <= 1.05 ? "is-good" : (tol >= 0.9 && tol <= 1.1 ? "is-warn" : "is-bad");
+    var pos = Math.max(0, Math.min(100, (eg - 1.30) / (2.40 - 1.30) * 100));
+
+    compRenderRegimes(rg.id);
+
+    $("#compReadout").innerHTML =
+      '<div class="comp-eg-card">' +
+        '<span class="eyebrow">估算带隙 Eg</span>' +
+        '<div class="comp-eg-val"><b>' + eg.toFixed(2) + '</b><i>eV</i></div>' +
+        '<div class="comp-eg-formula">' + compFormula(fA, fX) + "</div>" +
+        '<span class="comp-eg-regime tone-' + rg.tone + '">' + rg.name + "</span>" +
+      "</div>" +
+      '<div class="comp-metrics">' +
+        '<div class="comp-metric"><span>吸收边 λ</span><b>' + Math.round(as.lam) + " nm</b></div>" +
+        '<div class="comp-metric"><span>Voc 上限</span><b>' + as.voc.toFixed(2) + " V</b></div>" +
+        '<div class="comp-metric"><span>Jsc 上限</span><b>' + as.jsc.toFixed(1) + " mA/cm²</b></div>" +
+        '<div class="comp-metric ' + tolTone + '"><span>容差因子 t</span><b>' + tol.toFixed(3) + "</b></div>" +
+      "</div>" +
+      '<div class="comp-scale">' +
+        '<div class="comp-scale-wrap">' +
+          '<div class="comp-scale-track">' +
+            '<span class="comp-zone z1" style="left:0%;width:22.7%"><b>窄带隙</b></span>' +
+            '<span class="comp-zone z2" style="left:22.7%;width:13.7%"><b>中带隙</b></span>' +
+            '<span class="comp-zone z3" style="left:36.4%;width:18.1%"><b>宽带隙 · 叠层</b></span>' +
+            '<span class="comp-zone z4" style="left:54.5%;width:45.5%"><b>超宽带隙</b></span>' +
+          "</div>" +
+          '<i class="comp-mark" style="left:' + pos.toFixed(2) + '%"></i>' +
+        "</div>" +
+        '<div class="comp-scale-axis">' +
+          [1.30, 1.55, 1.70, 1.90, 2.40].map(function (v) {
+            var p = (v - 1.30) / (2.40 - 1.30) * 100;
+            return '<span class="comp-tick" style="left:' + p.toFixed(2) + '%">' + v.toFixed(2) + "</span>";
+          }).join("") +
+        "</div>" +
+      "</div>";
+
+    var titles = ["相转变与相稳定性", "成膜质量", "器件性能"];
+    $("#compImpact").innerHTML =
+      '<div class="comp-impact-head"><span class="eyebrow">组分变化的影响链</span>' +
+        '<span class="comp-impact-note">组分 → 相转变 / 成膜 → 器件性能</span></div>' +
+      '<div class="comp-impact-grid">' +
+        [as.phase, as.film, as.dev].map(function (b, i) {
+          return '<div class="comp-impact-card tone-' + b.tone + '">' +
+            '<div class="comp-impact-card-head"><b>' + titles[i] + "</b>" +
+              '<span class="comp-tag tone-' + b.tone + '">' + b.head + "</span></div>" +
+            '<ul class="comp-list">' + b.items.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul>" +
+          "</div>";
+        }).join("") +
+      "</div>";
+  }
+
+  compBuild();
+  compRenderPresets();
+  compRenderCompare();
+  compSync();
+
+  /* ---------------------------------------------------------
      视图切换与键盘
      --------------------------------------------------------- */
-  var VIEWS = ["flow", "stack", "interconnect", "quality"];
+  var VIEWS = ["flow", "stack", "interconnect", "quality", "comp"];
 
   function setView(name) {
     $$(".view").forEach(function (v) { v.classList.toggle("is-active", v.id === "view-" + name); });
@@ -2342,7 +2889,9 @@
     { c: "互连组件", t: "几何填充因子 GFF 优化", k: ["GFF", "几何填充因子", "死区", "子电池", "pitch"], s: "GFF = W_cell/(W_cell+W_dead)×100%。缩短死区、增加子电池宽度可提高 GFF，但子电池过宽会增大 FTO 横向电阻损耗，需要权衡。", go: { view: "interconnect" } },
 
     { c: "材料化学", t: "ABX₃ 钙钛矿晶体结构", k: ["ABX3", "晶体结构", "八面体", "A位", "B位", "X位"], s: "A 位为 MA⁺、FA⁺、Cs⁺ 等阳离子，B 位为 Pb²⁺ 或 Sn²⁺，X 位为 I⁻、Br⁻、Cl⁻。角共享八面体网络带来高吸收系数与长载流子扩散长度。", go: { view: "stack", layer: 3 } },
-    { c: "材料化学", t: "组分调控与带隙工程", k: ["组分", "带隙", "FA", "Cs", "MA", "溴", "碘", "相分离"], s: "FA/Cs 比例影响相稳定性，I/Br 比例调节带隙（约 1.5–1.8 eV）。引入较多 Br 会提高带隙，也可能诱发卤素相分离。", go: { view: "flow", step: 3 } },
+    { c: "材料化学", t: "组分调控与带隙工程", k: ["组分", "带隙", "能隙", "FA", "Cs", "MA", "溴", "碘", "溴碘", "相分离", "调节"], s: "A 位 FA / MA / Cs 与 X 位 I / Br / Cl 的比例共同决定带隙。FAPbI₃ 约 1.48 eV，FA₀.₉Cs₀.₁PbI₃ 约 1.51 eV；Br 取代 I 会抬高带隙（约 +0.4–0.5 eV 每单位），同时增加卤素相分离风险。可用组分带隙视图实时估算。", go: { view: "comp" } },
+    { c: "材料化学", t: "FAPbI₃ 与 Cs 掺入的相稳定性", k: ["FAPbI3", "FA", "Cs", "铯", "相转变", "δ 相", "黄相", "α 相", "稳定"], s: "纯 FAPbI₃ 的 α 黑相在室温亚稳，易转成非光活性 δ 黄相。掺入约 5–15% Cs 收缩晶格、降低容差因子，抑制 δ 相并稳定 α 相，同时使带隙略微升高（约 1.48 → 1.51 eV）。Cs 过量（>35%）又会诱发 δ 相析出与相分离。", go: { view: "comp" } },
+    { c: "材料化学", t: "带隙宽度与优缺点", k: ["带隙", "优缺点", "Voc", "Jsc", "开路电压", "短路电流", "叠层", "SQ"], s: "窄带隙（≤1.55 eV）吸收宽、Jsc 高，适合单结但 Voc 偏低；1.55–1.70 eV 是单结理想区，Voc 与 Jsc 平衡；1.70–1.90 eV 为宽带隙，Voc 高、适合叠层顶电池但 Jsc 下降；超过 1.90 eV 电流受限，仅适用于叠层顶电池、室内光伏或半透明组件。", go: { view: "comp" } },
     { c: "材料化学", t: "添加剂工程", k: ["添加剂", "MACl", "离子液体", "钝化", "结晶"], s: "MACl、PEAI、离子液体等添加剂可调控结晶速率、钝化缺陷、抑制离子迁移，是提升效率与稳定性的常用手段。", go: { view: "flow", step: 3 } },
     { c: "材料化学", t: "溶剂体系与配位中间相", k: ["DMF", "DMSO", "NMP", "溶剂", "配位", "中间相"], s: "DMF、DMSO、NMP 与 Pb²⁺ 形成不同强度的配位中间相，决定结晶路径与薄膜形貌。提高 DMSO 比例通常延缓结晶并改善致密性。", go: { view: "flow", step: 3 } },
     { c: "材料化学", t: "2D/3D 混合维度钙钛矿", k: ["2D", "3D", "低维", "层状", "钝化"], s: "在三维钙钛矿表面或体相引入二维层状相，可钝化缺陷并阻隔水汽与离子迁移，代价是可能牺牲部分载流子传输。", go: { view: "flow", step: 4 } },
@@ -2477,7 +3026,7 @@
     } else {
       setView(g.view);
     }
-    $$(".stage, .stack-main, .ic-main, .q-main, .rail, .panel").forEach(function (el) { el.scrollTop = 0; });
+    $$(".stage, .stack-main, .ic-main, .q-main, .comp-main, .rail, .panel").forEach(function (el) { el.scrollTop = 0; });
     if (window.scrollTo) window.scrollTo(0, 0);
   }
 
