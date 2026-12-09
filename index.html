@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钙钛矿组件工艺台 · 全流程制备工艺</title>
+<meta name="description" content="交互式了解钙钛矿太阳能电池组件从 TCO 玻璃到封装测试的全流程制备工艺、层叠结构、激光互连与失效分析。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0d10'/%3E%3Cpath d='M16 6l9 5.2v9.6L16 26l-9-5.2v-9.6z' fill='none' stroke='%232fc0ae' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3.6' fill='%232fc0ae'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<a class="skip-link" href="#mainArea">跳到主要内容</a>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none">
+        <rect x="1.2" y="1.2" width="29.6" height="29.6" rx="8" stroke="currentColor" stroke-opacity=".35" stroke-width="1.4"/>
+        <path d="M16 5.4 25 10.6v10.8L16 26.6 7 21.4V10.6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M16 5.4v21.2M7 10.6l18 10.8M25 10.6 7 21.4" stroke="currentColor" stroke-opacity=".45" stroke-width="1"/>
+        <circle cx="16" cy="16" r="3.6" fill="currentColor"/>
+      </svg>
+    </span>
+    <span class="brand-text">
+      <strong>钙钛矿组件工艺台</strong>
+      <em>PEROVSKITE MODULE PROCESS EXPLORER</em>
+    </span>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="视图切换">
+    <button class="tab is-active" role="tab" aria-selected="true" data-view="flow">工艺流程</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="stack">层叠结构</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="interconnect">互连划线</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="quality">质量与失效</button>
+  </nav>
+
+  <div class="topbar-meta">
+    <span class="chip">p–i–n 反式结构</span>
+    <span class="chip chip-accent">IEC 61215</span>
+  </div>
+</header>
+
+<main id="mainArea">
+
+  <!-- ============ 视图一：工艺流程 ============ -->
+  <section class="view is-active" id="view-flow" role="tabpanel" aria-label="工艺流程">
+
+    <aside class="rail">
+            <div class="rail-head">
+        <span class="eyebrow">制备全流程</span>
+        <span class="rail-tools">
+          <span class="rail-count"><b id="flowPos">01</b> / <span id="flowTotal">10</span></span>
+          <button class="rail-toggle" id="railToggle" type="button" aria-expanded="true" aria-controls="stepList" title="收起工序栏">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </span>
+      </div>
+      <ol class="steps" id="stepList"></ol>
+      <p class="rail-note">点击工序查看工艺窗口与常见缺陷，或用键盘 <kbd>←</kbd> <kbd>→</kbd> 逐步浏览。</p>
+    </aside>
+
+    <div class="stage">
+      <div class="stage-top">
+        <div class="stage-head">
+          <span class="stage-tag" id="stageTag">STEP 01</span>
+          <h2 id="stageTitle">衬底准备</h2>
+          <p class="stage-sub" id="stageSub"></p>
+        </div>
+        <div class="stage-nav">
+          <button class="btn" id="prevStep" type="button">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3 5.5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            上一步
+          </button>
+          <button class="btn btn-solid" id="nextStep" type="button">
+            下一步
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+
+            <div class="canvas-wrap">
+        <figure class="canvas" id="stageCanvas"></figure>
+        <div class="canvas-tip" id="canvasTip" hidden></div>
+        <div class="canvas-hint">悬停或点击画布中的工艺部件，查看该处正在演示什么</div>
+        <div class="player" id="player">
+          <button class="player-btn" id="playBtn" type="button" aria-label="暂停动画">
+            <svg class="ico-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M11 3v10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <svg class="ico-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l8-4.5z" fill="currentColor"/></svg>
+          </button>
+          <input type="range" id="scrub" min="0" max="760" step="1" value="0" aria-label="拖动回看膜层生长过程">
+          <span class="player-time" id="playTime">0.0s / 7.6s</span>
+          <span class="player-phase" id="playPhase">阶段一</span>
+        </div>
+      </div>
+
+      <div class="qc" id="qcPanel" aria-live="polite"></div>
+
+      <div class="stage-foot">
+        <div class="mechanism">
+          <span class="eyebrow">工艺机理</span>
+          <p id="stageWhy"></p>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel" id="paramPanel" aria-live="polite"></aside>
+  </section>
+
+  <!-- ============ 视图二：层叠结构 ============ -->
+  <section class="view" id="view-stack" role="tabpanel" aria-label="层叠结构">
+    <div class="stack-main">
+      <div class="stack-bar">
+        <div>
+          <span class="eyebrow">器件架构</span>
+          <h2 id="stackTitle">本项目器件结构</h2>
+        </div>
+        <div class="stack-meta">
+          <span class="chip">8 层结构</span>
+          <span class="chip chip-accent">PVD · 狭缝涂布 · 蒸镀 · ALD</span>
+        </div>
+      </div>
+
+      <div class="stack-figure">
+        <div class="stack-labels" id="stackLabels"></div>
+        <div class="stack-layers" id="stackLayers" role="list"></div>
+        <div class="stack-photon" aria-hidden="true">
+          <span class="photon-beam"></span>
+          <span class="photon-arrow"></span>
+        </div>
+      </div>
+      <p class="stack-hint">点击任意膜层，查看该层的制备工艺、厚度与功能。</p>
+    </div>
+    <aside class="panel" id="stackPanel" aria-live="polite"></aside>
+  </section>
+
+  <!-- ============ 视图三：互连划线 ============ -->
+  <section class="view" id="view-interconnect" role="tabpanel" aria-label="互连划线">
+    <div class="ic-main">
+      <div class="ic-bar">
+        <div>
+          <span class="eyebrow">单片集成互连</span>
+          <h2>P1 / P2 / P3 激光划线</h2>
+        </div>
+        <div class="segmented" role="group" aria-label="划线类型">
+          <button class="seg is-active" data-pin="p1" type="button">P1</button>
+          <button class="seg" data-pin="p2" type="button">P2</button>
+          <button class="seg" data-pin="p3" type="button">P3</button>
+        </div>
+      </div>
+
+            <figure class="ic-canvas" id="icCanvas"></figure>
+
+      <div class="ic-flow" id="icFlow">
+        <div class="ic-flow-head">
+          <div>
+            <span class="eyebrow">全流程时序</span>
+            <h3>膜层沉积与 P1 / P2 / P3 时序动画</h3>
+          </div>
+          <div class="ic-steps" id="icSteps" role="list"></div>
+        </div>
+        <figure class="ic-flow-canvas" id="icFlowCanvas"></figure>
+        <div class="player ic-player" id="icPlayer">
+          <button class="player-btn" id="icPlayBtn" type="button" aria-label="暂停动画">
+            <svg class="ico-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M11 3v10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <svg class="ico-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l8-4.5z" fill="currentColor"/></svg>
+          </button>
+          <input type="range" id="icScrub" min="0" max="1000" step="1" value="0" aria-label="拖动回看互连制作时序">
+          <span class="player-time" id="icTime">0.0s / 16.0s</span>
+          <span class="player-phase" id="icPhase">FTO 基底上线</span>
+        </div>
+      </div>
+
+      <div class="gff">
+        <div class="gff-controls">
+          <label for="deadRange">
+            <span>死区宽度 <b id="deadVal">400 µm</b></span>
+            <input type="range" id="deadRange" min="200" max="900" step="20" value="400">
+          </label>
+          <label for="cellRange">
+            <span>子电池宽度 <b id="cellVal">8.0 mm</b></span>
+            <input type="range" id="cellRange" min="4000" max="15000" step="250" value="8000">
+          </label>
+        </div>
+                <div class="gff-meter">
+          <span class="eyebrow">几何填充因子 GFF</span>
+          <strong id="gffOut">95.2%</strong>
+          <div class="meter-track"><i id="gffBar"></i></div>
+          <div class="gff-formula">
+            <div class="gff-formula-main">GFF = W<sub>cell</sub> / (W<sub>cell</sub> + W<sub>dead</sub>) × 100%</div>
+            <div class="gff-formula-sub" id="gffFormulaSub">8.00 / (8.00 + 0.40) = 95.24%</div>
+            <p class="gff-formula-note">W<sub>dead</sub> 为 P1 到 P3 的总死区宽度；W<sub>pitch</sub> = W<sub>cell</sub> + W<sub>dead</sub>。</p>
+          </div>
+          <p id="gffNote">死区占比 4.8%。死区越窄、子电池越宽，GFF 越高。</p>
+        </div>          </div>
+        </div>
+      <aside class="panel" id="pinPanel" aria-live="polite"></aside>
+  </section>
+
+  <!-- ============ 视图四：质量与失效 ============ -->
+  <section class="view" id="view-quality" role="tabpanel" aria-label="质量与失效">
+    <div class="q-main">
+      <div class="q-bar">
+        <div>
+          <span class="eyebrow">良率与可靠性</span>
+          <h2>常见缺陷与对策</h2>
+        </div>
+        <p class="q-intro">点击条目展开：现象 → 机理 → 工艺对策。覆盖结晶、界面、互连、封装四类。</p>
+      </div>
+      <div class="q-grid" id="qualityGrid"></div>
+      <div class="q-strip" id="testStrip"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <span>工艺数值为行业典型参考窗口，实际配方随组分体系、设备与面积缩放显著变化。</span>
+  <span>钙钛矿光伏组件制备工艺 · 交互式科普工具</span>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
